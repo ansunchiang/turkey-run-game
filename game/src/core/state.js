@@ -1,0 +1,293 @@
+// Pure simulation state container, stage transitions, scoring, and deterministic tick update.
+
+import { STAGES, TURKEY_CONFIG } from '../config.js';
+import { createRng } from '../util/rng.js';
+import { distance } from '../util/vec.js';
+import { loadSave, recordRunResult } from '../state/save.js';
+import { loadStage } from '../world/stage-loader.js';
+import { createTurkey, damageTurkey, updateTurkey } from '../entities/turkey.js';
+import { updateFarmer } from '../entities/farmer-ai.js';
+import { spawnLure, updateLures } from '../entities/lure.js';
+import { updateKnives } from '../hazards/carving-knife.js';
+import { updateOvens } from '../hazards/oven.js';
+import { updateBarrels } from '../hazards/barrel.js';
+import { isInExit } from '../systems/collision.js';
+import {
+  awardNarrowEscape,
+  collectPickups,
+  computeRunMedal,
+  computeStageClearBonus,
+  computeStageStars,
+} from '../systems/scoring.js';
+
+export function createGameState(seed = 1) {
+  const save = loadSave();
+  const state = {
+    mode: 'title', // 'title' | 'stage-intro' | 'play' | 'pause' | 'caught' | 'escaped'
+    seed,
+    rng: createRng(seed),
+    save,
+    time: 0,
+    stageIndex: 0,
+    stageTime: 0,
+    introTimer: 0,
+    score: 0,
+    stageStars: [0, 0, 0],
+    stageHits: 0,
+    narrowCombo: 0,
+    narrowComboTimer: 0,
+    narrowCooldown: 0,
+    dangerLevel: 0,
+    shakeTimer: 0,
+    shakeIntensity: 0,
+    caughtReason: '',
+    medal: null,
+    stats: {
+      corn: 0,
+      pumpkins: 0,
+      narrowEscapes: 0,
+      stagesCleared: 0,
+      totalTime: 0,
+    },
+    stage: null,
+    turkey: null,
+    farmer: null,
+    ovens: [],
+    knives: [],
+    barrels: [],
+    lures: [],
+    events: [],
+    camera: { x: 0, y: 0 },
+  };
+
+  loadStageIntoState(state, 0, true);
+  return state;
+}
+
+export function loadStageIntoState(state, stageIndex, resetLives = false) {
+  const loaded = loadStage(stageIndex);
+  state.stageIndex = stageIndex;
+  state.stage = loaded.stage;
+  state.farmer = loaded.farmer;
+  state.ovens = loaded.ovens;
+  state.knives = loaded.knives;
+  state.barrels = loaded.barrels;
+  state.lures = [];
+  state.stageTime = 0;
+  state.stageHits = 0;
+  state.narrowCombo = 0;
+  state.narrowComboTimer = 0;
+  state.narrowCooldown = 0;
+  state.dangerLevel = 0;
+
+  const lives = resetLives || !state.turkey ? TURKEY_CONFIG.maxLives : Math.max(1, state.turkey.lives);
+  const lures = resetLives || !state.turkey
+    ? TURKEY_CONFIG.startingLures
+    : Math.max(TURKEY_CONFIG.startingLures, state.turkey.lures);
+  state.turkey = createTurkey(loaded.stage.spawn.x, loaded.stage.spawn.y, lives, lures);
+
+  state.camera.x = state.turkey.x;
+  state.camera.y = state.turkey.y;
+}
+
+export function startNewRun(state, seed = state.seed, skipIntro = false) {
+  state.seed = seed;
+  state.rng = createRng(seed);
+  state.score = 0;
+  state.stageStars = [0, 0, 0];
+  state.caughtReason = '';
+  state.medal = null;
+  state.stats = {
+    corn: 0,
+    pumpkins: 0,
+    narrowEscapes: 0,
+    stagesCleared: 0,
+    totalTime: 0,
+  };
+  loadStageIntoState(state, 0, true);
+  if (skipIntro) {
+    state.mode = 'play';
+    state.introTimer = 0;
+  } else {
+    state.mode = 'stage-intro';
+    state.introTimer = 2.0;
+  }
+  state.events.push({ type: 'runStart', stageIndex: 0 });
+}
+
+export function emitGameEvent(state, type, data = {}) {
+  state.events.push({ type, ...data });
+  if (type === 'hit') {
+    state.shakeTimer = 0.32;
+    state.shakeIntensity = 13;
+    state.stageHits += 1;
+  } else if (type === 'spotted') {
+    state.shakeTimer = Math.max(state.shakeTimer, 0.14);
+    state.shakeIntensity = Math.max(state.shakeIntensity, 5);
+  }
+}
+
+export function stepGameState(state, input, dt) {
+  state.time += dt;
+
+  if (state.shakeTimer > 0) {
+    state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+  }
+
+  if (state.mode === 'stage-intro') {
+    state.introTimer -= dt;
+    if (state.introTimer <= 0 || input.confirmPressed || input.dashPressed) {
+      state.mode = 'play';
+      state.introTimer = 0;
+    }
+    return;
+  }
+
+  if (state.mode !== 'play') return;
+
+  state.stageTime += dt;
+  state.stats.totalTime += dt;
+  if (state.narrowCooldown > 0) state.narrowCooldown = Math.max(0, state.narrowCooldown - dt);
+  if (state.narrowComboTimer > 0) {
+    state.narrowComboTimer = Math.max(0, state.narrowComboTimer - dt);
+    if (state.narrowComboTimer === 0) state.narrowCombo = 0;
+  }
+
+  const emit = (type, data) => emitGameEvent(state, type, data);
+
+  // Throw corn lure on click/E.
+  if (input.lurePressed && state.turkey.lures > 0) {
+    const lure = spawnLure(state.turkey, input.lureTargetX, input.lureTargetY, state.stage);
+    if (lure) {
+      state.lures.push(lure);
+      emit('lureThrow', { x: state.turkey.x, y: state.turkey.y });
+    }
+  }
+
+  updateTurkey(state.turkey, input, state.stage, dt, emit);
+  updateLures(state.lures, dt, emit);
+
+  const handleHazardHit = (sourceX, sourceY, reason) => {
+    const damaged = damageTurkey(state.turkey, sourceX, sourceY, reason, emit);
+    if (damaged && state.turkey.lives <= 0) {
+      triggerCaught(state, reason);
+    }
+    return damaged;
+  };
+
+  updateFarmer(
+    state.farmer,
+    state.turkey,
+    state.stage,
+    state.lures,
+    state.knives,
+    dt,
+    emit,
+    (farmer) => {
+      const damaged = damageTurkey(state.turkey, farmer.x, farmer.y, 'Caught by the Farmer!', emit);
+      if (damaged) {
+        if (state.turkey.lives <= 0) {
+          triggerCaught(state, 'Caught by the Farmer!');
+        } else {
+          // Brief breather after farmer swipes a feather so player can scramble away.
+          farmer.noticeTimer = 0.5;
+          farmer.state = 'notice';
+        }
+      }
+    }
+  );
+
+  if (state.mode !== 'play') return;
+
+  updateKnives(
+    state.knives,
+    state.stage,
+    state.turkey,
+    dt,
+    (knife) => handleHazardHit(knife.x, knife.y, 'Sliced by a Carving Knife!'),
+    (knife) => awardNarrowEscape(state, state.turkey.x, state.turkey.y - 26, 'CLOSE SHAVE!', emit)
+  );
+
+  if (state.mode !== 'play') return;
+
+  updateOvens(
+    state.ovens,
+    state.turkey,
+    dt,
+    emit,
+    (oven) => handleHazardHit(oven.x + oven.w * 0.5, oven.y + oven.h * 0.5, 'Roasted by the Oven!'),
+    () => awardNarrowEscape(state, state.turkey.x, state.turkey.y - 26, 'TOO HOT!', emit)
+  );
+
+  if (state.mode !== 'play') return;
+
+  updateBarrels(
+    state.barrels,
+    state.turkey,
+    dt,
+    (barrel) => handleHazardHit(barrel.x, barrel.y, 'Flattened by a Barn Barrel!'),
+    () => awardNarrowEscape(state, state.turkey.x, state.turkey.y - 26, 'NARROW ESCAPE!', emit)
+  );
+
+  if (state.mode !== 'play') return;
+
+  collectPickups(state, emit);
+
+  // Farmer proximity danger pulse and turkey facial expression.
+  const farmerDist = distance(state.farmer.x, state.farmer.y, state.turkey.x, state.turkey.y);
+  const chasing = state.farmer.state === 'chase' || state.farmer.state === 'notice';
+  const rawDanger = chasing ? Math.max(0, 1 - farmerDist / 440) : Math.max(0, (1 - farmerDist / 220) * 0.5);
+  state.dangerLevel += (rawDanger - state.dangerLevel) * Math.min(1, dt * 8);
+
+  if (state.turkey.hurtFlash > 0) state.turkey.expression = 'hurt';
+  else if (state.turkey.hidden) state.turkey.expression = 'sneaky';
+  else if (state.dangerLevel > 0.42 || state.turkey.dashing) state.turkey.expression = 'scared';
+  else if (state.turkey.stamina.exhausted || state.turkey.stamina.current < 30) state.turkey.expression = 'panting';
+  else state.turkey.expression = 'calm';
+
+  // Check stage exit.
+  if (isInExit(state.turkey, state.stage.exit)) {
+    completeCurrentStage(state);
+  }
+}
+
+export function getExitProgress(state) {
+  if (!state.stage || !state.turkey) return { distanceMeters: 0, ratio: 0 };
+  const exitCx = state.stage.exit.x + state.stage.exit.w * 0.5;
+  const exitCy = state.stage.exit.y + state.stage.exit.h * 0.5;
+  const totalDist = Math.max(1, distance(state.stage.spawn.x, state.stage.spawn.y, exitCx, exitCy));
+  const curDist = distance(state.turkey.x, state.turkey.y, exitCx, exitCy);
+  return {
+    distanceMeters: Math.max(0, Math.round(curDist / 18)),
+    ratio: Math.max(0, Math.min(1, 1 - curDist / totalDist)),
+  };
+}
+
+function completeCurrentStage(state) {
+  const meta = STAGES[state.stageIndex];
+  const stars = computeStageStars(meta, state.stageTime, state.turkey.lives, state.stageHits);
+  const bonus = computeStageClearBonus(meta, state.stageTime, state.turkey.lives);
+  state.stageStars[state.stageIndex] = stars;
+  state.score += bonus;
+  state.stats.stagesCleared = state.stageIndex + 1;
+  state.events.push({ type: 'stageClear', stageIndex: state.stageIndex, stars, bonus });
+
+  if (state.stageIndex + 1 < STAGES.length) {
+    loadStageIntoState(state, state.stageIndex + 1, false);
+    state.mode = 'stage-intro';
+    state.introTimer = 2.2;
+  } else {
+    const totalStars = state.stageStars.reduce((a, b) => a + b, 0);
+    state.medal = computeRunMedal(totalStars, state.score);
+    recordRunResult(state.save, state.score, state.stageStars, true);
+    state.mode = 'escaped';
+    state.events.push({ type: 'escaped', score: state.score, medal: state.medal });
+  }
+}
+
+function triggerCaught(state, reason) {
+  state.caughtReason = reason;
+  state.mode = 'caught';
+  recordRunResult(state.save, state.score, state.stageStars, false);
+  state.events.push({ type: 'caught', reason, score: state.score });
+}
