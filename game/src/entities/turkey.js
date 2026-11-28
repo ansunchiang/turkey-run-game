@@ -1,4 +1,4 @@
-// Player turkey entity: movement, sprinting, flap-dash vaulting, hiding, and damage response.
+// Player turkey entity: movement, sprinting, flap-dash vaulting, hiding, and damage knockback.
 
 import { TURKEY_CONFIG } from '../config.js';
 import { normalize, rotateToward } from '../util/vec.js';
@@ -6,132 +6,71 @@ import { createStaminaState, tryStartDash, updateStamina } from '../systems/stam
 import { isInMud, resolveObstacleCollisions } from '../systems/collision.js';
 import { findHidingSpot } from '../systems/stealth.js';
 
-export function createTurkey(spawnX, spawnY, lives = TURKEY_CONFIG.maxLives, lures = TURKEY_CONFIG.startingLures) {
+// Creates a fresh player turkey entity at a spawn coordinate.
+export function createTurkey(x, y, lives = TURKEY_CONFIG.maxLives, lures = TURKEY_CONFIG.startingLures) {
   return {
-    x: spawnX,
-    y: spawnY,
-    vx: 0,
-    vy: 0,
-    radius: TURKEY_CONFIG.radius,
-    facing: 0,
-    dashDirX: 1,
-    dashDirY: 0,
-    lives,
-    maxLives: TURKEY_CONFIG.maxLives,
-    lures,
-    stamina: createStaminaState(),
-    mercyTimer: TURKEY_CONFIG.spawnMercySeconds,
-    invulnTimer: 0,
-    hurtFlash: 0,
-    hidden: false,
-    hidingSpot: null,
-    inMud: false,
-    sprinting: false,
-    dashing: false,
-    bobPhase: 0,
-    flapPhase: 0,
-    noiseRadius: 0,
-    noiseX: spawnX,
-    noiseY: spawnY,
-    expression: 'calm',
+    x, y, vx: 0, vy: 0, radius: TURKEY_CONFIG.radius, facing: 0, dashDirX: 1, dashDirY: 0,
+    lives, maxLives: TURKEY_CONFIG.maxLives, lures, stamina: createStaminaState(),
+    mercyTimer: TURKEY_CONFIG.spawnMercySeconds, invulnTimer: 0, hurtFlash: 0,
+    hidden: false, hidingSpot: null, inMud: false, sprinting: false, dashing: false,
+    bobPhase: 0, flapPhase: 0, noiseRadius: 0, noiseX: x, noiseY: y, expression: 'calm',
   };
 }
 
-export function updateTurkey(turkey, input, stage, dt, emitEvent) {
-  if (turkey.mercyTimer > 0) turkey.mercyTimer = Math.max(0, turkey.mercyTimer - dt);
-  if (turkey.invulnTimer > 0) turkey.invulnTimer = Math.max(0, turkey.invulnTimer - dt);
-  if (turkey.hurtFlash > 0) turkey.hurtFlash = Math.max(0, turkey.hurtFlash - dt);
+// Advances turkey movement, dash vaulting, stealth hiding, noise emission, and animations.
+export function updateTurkey(t, input, stage, dt, emit) {
+  if (t.mercyTimer > 0) t.mercyTimer = Math.max(0, t.mercyTimer - dt);
+  if (t.invulnTimer > 0) t.invulnTimer = Math.max(0, t.invulnTimer - dt);
+  if (t.hurtFlash > 0) t.hurtFlash = Math.max(0, t.hurtFlash - dt);
 
   const dir = normalize(input.moveX, input.moveY);
-  const isMoving = dir.len > 0.05;
-
-  if (input.dashPressed) {
-    if (tryStartDash(turkey.stamina)) {
-      if (isMoving) {
-        turkey.dashDirX = dir.x;
-        turkey.dashDirY = dir.y;
-      } else {
-        turkey.dashDirX = Math.cos(turkey.facing);
-        turkey.dashDirY = Math.sin(turkey.facing);
-      }
-      turkey.facing = Math.atan2(turkey.dashDirY, turkey.dashDirX);
-      emitEvent('dash', { x: turkey.x, y: turkey.y });
-    }
+  const moving = dir.len > 0.05;
+  if (input.dashPressed && tryStartDash(t.stamina)) {
+    t.dashDirX = moving ? dir.x : Math.cos(t.facing);
+    t.dashDirY = moving ? dir.y : Math.sin(t.facing);
+    t.facing = Math.atan2(t.dashDirY, t.dashDirX);
+    emit('dash', { x: t.x, y: t.y });
   }
 
-  turkey.dashing = turkey.stamina.dashTimer > 0;
-  turkey.sprinting = updateStamina(turkey.stamina, dt, input.sprint, isMoving);
-  turkey.inMud = !turkey.dashing && isInMud(turkey.x, turkey.y, stage.puddles);
+  t.dashing = t.stamina.dashTimer > 0;
+  t.sprinting = updateStamina(t.stamina, dt, input.sprint, moving);
+  t.inMud = !t.dashing && isInMud(t.x, t.y, stage.puddles);
 
   let speed = TURKEY_CONFIG.walkSpeed;
-  if (turkey.dashing) {
-    speed = TURKEY_CONFIG.dashSpeed;
-    turkey.vx = turkey.dashDirX * speed;
-    turkey.vy = turkey.dashDirY * speed;
-  } else if (isMoving) {
-    if (turkey.sprinting) speed = TURKEY_CONFIG.sprintSpeed;
-    if (turkey.inMud) speed *= TURKEY_CONFIG.mudFactor;
-    turkey.vx = dir.x * speed;
-    turkey.vy = dir.y * speed;
-    const targetAngle = Math.atan2(dir.y, dir.x);
-    turkey.facing = rotateToward(turkey.facing, targetAngle, 14 * dt);
-  } else {
-    turkey.vx = 0;
-    turkey.vy = 0;
-  }
+  if (t.dashing) {
+    t.vx = t.dashDirX * TURKEY_CONFIG.dashSpeed; t.vy = t.dashDirY * TURKEY_CONFIG.dashSpeed;
+  } else if (moving) {
+    if (t.sprinting) speed = TURKEY_CONFIG.sprintSpeed;
+    if (t.inMud) speed *= TURKEY_CONFIG.mudFactor;
+    t.vx = dir.x * speed; t.vy = dir.y * speed;
+    t.facing = rotateToward(t.facing, Math.atan2(dir.y, dir.x), 14 * dt);
+  } else { t.vx = 0; t.vy = 0; }
 
-  turkey.x += turkey.vx * dt;
-  turkey.y += turkey.vy * dt;
+  t.x += t.vx * dt; t.y += t.vy * dt;
+  resolveObstacleCollisions(t, stage.obstacles, stage.width, stage.height, t.dashing);
 
-  // Dash allows hopping over low obstacles (fences, puddles, low counters).
-  resolveObstacleCollisions(turkey, stage.obstacles, stage.width, stage.height, turkey.dashing);
+  const spot = findHidingSpot(t.x, t.y, stage.hidingSpots);
+  const wasHidden = t.hidden;
+  t.hidingSpot = spot;
+  t.hidden = Boolean(spot && !moving && !t.dashing);
+  if (t.hidden && !wasHidden) emit('hide', { x: t.x, y: t.y, kind: spot.kind });
 
-  // Hiding requires standing nearly still inside a hiding spot (bush, hay pile, barrel).
-  const spot = findHidingSpot(turkey.x, turkey.y, stage.hidingSpots);
-  const wasHidden = turkey.hidden;
-  turkey.hidingSpot = spot;
-  turkey.hidden = Boolean(spot && !isMoving && !turkey.dashing);
-  if (turkey.hidden && !wasHidden) {
-    emitEvent('hide', { x: turkey.x, y: turkey.y, kind: spot.kind });
-  }
+  t.noiseRadius = t.dashing ? TURKEY_CONFIG.dashNoiseRadius : (t.sprinting && moving ? TURKEY_CONFIG.sprintNoiseRadius : 0);
+  if (t.noiseRadius > 0) { t.noiseX = t.x; t.noiseY = t.y; }
 
-  // Emit movement noise when sprinting or dashing.
-  turkey.noiseRadius = 0;
-  if (turkey.dashing) {
-    turkey.noiseRadius = TURKEY_CONFIG.dashNoiseRadius;
-    turkey.noiseX = turkey.x;
-    turkey.noiseY = turkey.y;
-  } else if (turkey.sprinting && isMoving) {
-    turkey.noiseRadius = TURKEY_CONFIG.sprintNoiseRadius;
-    turkey.noiseX = turkey.x;
-    turkey.noiseY = turkey.y;
-  }
-
-  // Animation timers.
-  const moveRate = turkey.dashing ? 26 : turkey.sprinting ? 17 : isMoving ? 11 : 3;
-  turkey.bobPhase += moveRate * dt;
-  turkey.flapPhase += (turkey.dashing ? 34 : turkey.sprinting ? 16 : 6) * dt;
+  t.bobPhase += (t.dashing ? 26 : t.sprinting ? 17 : moving ? 11 : 3) * dt;
+  t.flapPhase += (t.dashing ? 34 : t.sprinting ? 16 : 6) * dt;
 }
 
-export function damageTurkey(turkey, sourceX, sourceY, reason, emitEvent) {
-  if (turkey.invulnTimer > 0 || turkey.mercyTimer > 0) return false;
-  turkey.lives = Math.max(0, turkey.lives - 1);
-  turkey.invulnTimer = TURKEY_CONFIG.invulnSeconds;
-  turkey.hurtFlash = 0.45;
-  turkey.hidden = false;
-
-  // Knockback away from the hazard so the player can recover fairly.
-  const knock = normalize(turkey.x - sourceX, turkey.y - sourceY);
-  if (knock.len > 0.01) {
-    turkey.x += knock.x * 28;
-    turkey.y += knock.y * 28;
-  }
-
-  emitEvent('hit', {
-    x: turkey.x,
-    y: turkey.y,
-    reason,
-    livesLeft: turkey.lives,
-  });
+// Applies a hit with brief invulnerability and fair knockback away from the danger source.
+export function damageTurkey(t, sx, sy, reason, emit) {
+  if (t.invulnTimer > 0 || t.mercyTimer > 0) return false;
+  t.lives = Math.max(0, t.lives - 1);
+  t.invulnTimer = TURKEY_CONFIG.invulnSeconds;
+  t.hurtFlash = 0.45;
+  t.hidden = false;
+  const k = normalize(t.x - sx, t.y - sy);
+  if (k.len > 0.01) { t.x += k.x * 28; t.y += k.y * 28; }
+  emit('hit', { x: t.x, y: t.y, reason, livesLeft: t.lives });
   return true;
 }

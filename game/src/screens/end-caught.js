@@ -2,108 +2,44 @@
 
 import { PALETTE, STAGES, VIEW_HEIGHT, VIEW_WIDTH } from '../config.js';
 import { drawTurkey } from '../render/draw-turkey.js';
+import { ellip, rrect, textOut } from '../render/shapes.js';
 
 export const RESTART_BTN = { x: 380, y: 634, w: 520, h: 76 };
 
+// Renders the caught-for-dinner defeat overlay with stats and restart CTA.
 export function drawCaughtScreen(ctx, state) {
   const meta = STAGES[state.stageIndex];
   ctx.save();
-  ctx.fillStyle = 'rgba(28,10,6,0.82)';
-  ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+  ctx.fillStyle = 'rgba(28,10,6,0.82)'; ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+  const x = (VIEW_WIDTH - 820) * 0.5; const y = 68;
+  rrect(ctx, x, y, 820, 550, 24, '#381b11', PALETTE.crimson, 6);
+  textOut(ctx, 'CAUGHT FOR DINNER!', VIEW_WIDTH * 0.5, y + 70, 58, '#ff6b4a', 9);
+  textOut(ctx, state.caughtReason || 'The Farmer caught Gobbler!', VIEW_WIDTH * 0.5, y + 122, 24, PALETTE.flameGold, 0);
 
-  const cardW = 820;
-  const x = (VIEW_WIDTH - cardW) * 0.5;
-  const y = 68;
-
-  ctx.fillStyle = '#381b11';
-  ctx.strokeStyle = PALETTE.crimson;
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.roundRect(x, y, cardW, 550, 24);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  ctx.font = '900 58px "Trebuchet MS", sans-serif';
-  ctx.lineWidth = 9;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.strokeText('CAUGHT FOR DINNER!', VIEW_WIDTH * 0.5, y + 70);
-  ctx.fillStyle = '#ff6b4a';
-  ctx.fillText('CAUGHT FOR DINNER!', VIEW_WIDTH * 0.5, y + 70);
-
-  ctx.font = '800 24px "Trebuchet MS", sans-serif';
-  ctx.fillStyle = PALETTE.flameGold;
-  ctx.fillText(state.caughtReason || 'The Farmer caught Gobbler!', VIEW_WIDTH * 0.5, y + 122);
-
-  // Silver serving platter with dizzy turkey.
   ctx.save();
   ctx.translate(VIEW_WIDTH * 0.5, y + 240);
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 4;
-  ctx.fillStyle = PALETTE.steelShade;
-  ctx.beginPath();
-  ctx.ellipse(0, 32, 122, 30, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.steel;
-  ctx.beginPath();
-  ctx.ellipse(0, 26, 96, 21, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  ellip(ctx, 0, 32, 122, 30, 0, PALETTE.steelShade, PALETTE.ink, 4);
+  ellip(ctx, 0, 26, 96, 21, 0, PALETTE.steel, PALETTE.ink, 4);
   ctx.scale(1.42, 1.42);
   drawTurkey(ctx, {
-    x: 0, y: 0, vx: 0, vy: 0, facing: 0, dashDirX: 1, dashDirY: 0,
-    mercyTimer: 0, invulnTimer: 0, hurtFlash: 0, hidden: false,
-    sprinting: false, dashing: false, bobPhase: state.time * 4, flapPhase: state.time * 4,
-    expression: 'hurt',
+    x: 0, y: 0, vx: 0, vy: 0, facing: 0, dashDirX: 1, dashDirY: 0, mercyTimer: 0, invulnTimer: 0,
+    hurtFlash: 0, hidden: false, sprinting: false, dashing: false, bobPhase: state.time * 4, flapPhase: state.time * 4, expression: 'hurt',
   }, state.time);
   ctx.restore();
 
-  ctx.fillStyle = 'rgba(20,10,5,0.65)';
-  ctx.strokeStyle = PALETTE.mustard;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(x + 64, y + 328, cardW - 128, 165, 16);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = '900 32px "Trebuchet MS", sans-serif';
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fillText(`FINAL SCORE: ${Math.round(state.score).toLocaleString('en-US')}`, VIEW_WIDTH * 0.5, y + 372);
-  ctx.font = '800 21px "Trebuchet MS", sans-serif';
-  ctx.fillStyle = PALETTE.flameGold;
-  ctx.fillText(`BEST SCORE: ${state.save.bestScore.toLocaleString('en-US')}   |   REACHED: ${meta.title}`, VIEW_WIDTH * 0.5, y + 420);
-  ctx.font = '700 18px "Trebuchet MS", sans-serif';
-  ctx.fillStyle = PALETTE.parchment;
-  ctx.fillText(
-    `Corn: ${state.stats.corn}  •  Pumpkins: ${state.stats.pumpkins}  •  Narrow Escapes: ${state.stats.narrowEscapes}`,
-    VIEW_WIDTH * 0.5, y + 462
-  );
+  rrect(ctx, x + 64, y + 328, 692, 165, 16, 'rgba(20,10,5,0.65)', PALETTE.mustard, 3);
+  textOut(ctx, `FINAL SCORE: ${Math.round(state.score).toLocaleString('en-US')}`, VIEW_WIDTH * 0.5, y + 372, 32, PALETTE.cream, 0);
+  textOut(ctx, `BEST SCORE: ${state.save.bestScore.toLocaleString('en-US')}   |   REACHED: ${meta.title}`, VIEW_WIDTH * 0.5, y + 420, 21, PALETTE.flameGold, 0);
+  textOut(ctx, `Corn: ${state.stats.corn}  •  Pumpkins: ${state.stats.pumpkins}  •  Narrow Escapes: ${state.stats.narrowEscapes}`, VIEW_WIDTH * 0.5, y + 462, 18, PALETTE.parchment, 0);
 
   drawRestartButton(ctx, 'PRESS R OR CLICK TO RUN AGAIN');
   ctx.restore();
 }
 
+// Draws the shared end-screen teal restart button.
 export function drawRestartButton(ctx, label) {
   const grad = ctx.createLinearGradient(0, RESTART_BTN.y, 0, RESTART_BTN.y + RESTART_BTN.h);
-  grad.addColorStop(0, PALETTE.tealBright);
-  grad.addColorStop(1, PALETTE.teal);
-  ctx.fillStyle = grad;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.roundRect(RESTART_BTN.x, RESTART_BTN.y, RESTART_BTN.w, RESTART_BTN.h, 18);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = '900 25px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.strokeText(label, RESTART_BTN.x + RESTART_BTN.w * 0.5, RESTART_BTN.y + RESTART_BTN.h * 0.5 + 1);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fillText(label, RESTART_BTN.x + RESTART_BTN.w * 0.5, RESTART_BTN.y + RESTART_BTN.h * 0.5 + 1);
+  grad.addColorStop(0, PALETTE.tealBright); grad.addColorStop(1, PALETTE.teal);
+  rrect(ctx, RESTART_BTN.x, RESTART_BTN.y, RESTART_BTN.w, RESTART_BTN.h, 18, grad, PALETTE.ink, 5);
+  textOut(ctx, label, RESTART_BTN.x + RESTART_BTN.w * 0.5, RESTART_BTN.y + RESTART_BTN.h * 0.5 + 1, 25, PALETTE.cream, 5);
 }

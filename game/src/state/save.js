@@ -1,69 +1,39 @@
 // Safe localStorage persistence for best score, best stage stars, and audio mute state.
 
-const STORAGE_KEY = 'gobblers_great_escape_save_v1';
+const KEY = 'gobblers_great_escape_save_v1';
+const blank = () => ({ bestScore: 0, bestStars: [0, 0, 0], escapes: 0, muted: false });
+const hasStore = () => { try { return typeof localStorage !== 'undefined' && localStorage !== null; } catch { return false; } };
 
-const DEFAULT_SAVE = {
-  bestScore: 0,
-  bestStars: [0, 0, 0],
-  escapes: 0,
-  muted: false,
-};
-
-function hasStorage() {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage !== null;
-  } catch {
-    return false;
-  }
-}
-
+// Loads saved progress or returns defaults when storage is unavailable.
 export function loadSave() {
-  if (!hasStorage()) {
-    return { ...DEFAULT_SAVE, bestStars: [...DEFAULT_SAVE.bestStars] };
-  }
+  if (!hasStore()) return blank();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, bestStars: [...DEFAULT_SAVE.bestStars] };
-    const parsed = JSON.parse(raw);
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return blank();
+    const p = JSON.parse(raw);
     return {
-      bestScore: Number(parsed.bestScore) || 0,
-      bestStars: Array.isArray(parsed.bestStars)
-        ? [0, 1, 2].map((i) => Math.max(0, Math.min(3, Number(parsed.bestStars[i]) || 0)))
-        : [0, 0, 0],
-      escapes: Number(parsed.escapes) || 0,
-      muted: Boolean(parsed.muted),
+      bestScore: Number(p.bestScore) || 0,
+      bestStars: Array.isArray(p.bestStars) ? [0, 1, 2].map((i) => Math.max(0, Math.min(3, Number(p.bestStars[i]) || 0))) : [0, 0, 0],
+      escapes: Number(p.escapes) || 0,
+      muted: Boolean(p.muted),
     };
-  } catch {
-    return { ...DEFAULT_SAVE, bestStars: [...DEFAULT_SAVE.bestStars] };
-  }
+  } catch { return blank(); }
 }
 
+// Writes the save object to localStorage safely.
 export function persistSave(save) {
-  if (!hasStorage()) return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
-  } catch {
-    // Ignore storage quota or private-mode restrictions.
-  }
+  if (!hasStore()) return;
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {}
 }
 
+// Updates best score, best stage stars, and escape count after a run ends.
 export function recordRunResult(save, score, stageStars, escaped) {
-  let changed = false;
-  if (score > save.bestScore) {
-    save.bestScore = Math.round(score);
-    changed = true;
-  }
+  let dirty = false;
+  if (score > save.bestScore) { save.bestScore = Math.round(score); dirty = true; }
   for (let i = 0; i < 3; i++) {
-    const earned = stageStars[i] || 0;
-    if (earned > save.bestStars[i]) {
-      save.bestStars[i] = earned;
-      changed = true;
-    }
+    if ((stageStars[i] || 0) > save.bestStars[i]) { save.bestStars[i] = stageStars[i]; dirty = true; }
   }
-  if (escaped) {
-    save.escapes += 1;
-    changed = true;
-  }
-  if (changed) persistSave(save);
+  if (escaped) { save.escapes += 1; dirty = true; }
+  if (dirty) persistSave(save);
   return save;
 }

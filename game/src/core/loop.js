@@ -2,42 +2,20 @@
 
 import { FIXED_DT, MAX_FRAME_DT } from '../config.js';
 
+// Creates a start/stop requestAnimationFrame loop stepping fixed simulation ticks.
 export function createGameLoop(onStep, onRender) {
-  let rafId = null;
-  let running = false;
-  let lastTimestamp = 0;
-  let accumulator = 0;
-
+  let rafId = null; let running = false; let last = 0; let acc = 0;
   function tick(now) {
     if (!running) return;
-    if (lastTimestamp === 0) lastTimestamp = now;
-    const frameDt = Math.min(MAX_FRAME_DT, Math.max(0, (now - lastTimestamp) / 1000));
-    lastTimestamp = now;
-    accumulator += frameDt;
-
-    while (accumulator >= FIXED_DT) {
-      onStep(FIXED_DT);
-      accumulator -= FIXED_DT;
-    }
-
-    onRender(accumulator / FIXED_DT);
+    if (last === 0) last = now;
+    acc += Math.min(MAX_FRAME_DT, Math.max(0, (now - last) / 1000));
+    last = now;
+    while (acc >= FIXED_DT) { onStep(FIXED_DT); acc -= FIXED_DT; }
+    onRender(acc / FIXED_DT);
     rafId = requestAnimationFrame(tick);
   }
-
   return {
-    start() {
-      if (running) return;
-      running = true;
-      lastTimestamp = 0;
-      accumulator = 0;
-      rafId = requestAnimationFrame(tick);
-    },
-    stop() {
-      running = false;
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-    },
+    start() { if (!running) { running = true; last = 0; acc = 0; rafId = requestAnimationFrame(tick); } },
+    stop() { running = false; if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } },
   };
 }
