@@ -167,7 +167,7 @@ function stepFrame(dt) {
     }
   }
   updateParticles(particles, dt);
-  music.update(dt, state.mode, state.dangerLevel);
+  music.update(dt, state.mode, state.dangerLevel, state.stageIndex);
   keyboard.clearPressed();
 }
 

@@ -31,21 +31,22 @@ export function createMusicEngine(sfx) {
     stop() {
       enabled = false;
     },
-    update(dt, mode, dangerLevel) {
+    update(dt, mode, dangerLevel, stageIndex = 0) {
       if (!enabled || sfx.isMuted() || mode !== 'play') return;
       const ac = sfx.getContext();
       if (!ac || ac.state !== 'running') return;
 
       const chasing = dangerLevel > 0.35;
-      const stepDuration = chasing ? 0.165 : 0.25;
+      const stagePitch = stageIndex === 2 ? 1.12 : stageIndex === 1 ? 1.06 : 1.0;
+      const stepDuration = (chasing ? 0.16 : 0.245) / (stageIndex === 2 ? 1.08 : 1.0);
       stepAccum += dt;
       if (stepAccum < stepDuration) return;
       stepAccum -= stepDuration;
 
       const idx = stepIndex % CALM_BASS.length;
-      const bassFreq = CALM_BASS[idx] * (chasing ? 1.122 : 1);
+      const bassFreq = CALM_BASS[idx] * stagePitch * (chasing ? 1.122 : 1);
       const leadList = chasing ? CHASE_LEAD : CALM_LEAD;
-      const leadFreq = leadList[idx];
+      const leadFreq = leadList[idx] * stagePitch;
 
       playNote(ac, bassFreq, stepDuration * 0.8, 'triangle', 0.055);
       if (stepIndex % 2 === 0 || chasing) {

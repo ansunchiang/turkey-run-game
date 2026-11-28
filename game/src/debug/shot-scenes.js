@@ -152,7 +152,7 @@ export function setupShotScene(state, particles, shotName, seed = 1) {
     spawnFeatherBurst(particles, state.turkey.x - 24, state.turkey.y + 8, 8, state.rng);
     spawnPopup(particles, state.turkey.x, state.turkey.y - 50, 'CLOSE SHAVE! +100', '#36b5ae', 1.18);
 
-    snapCamera(state, 920, 515);
+    snapCamera(state, 920, 495);
     return;
   }
 

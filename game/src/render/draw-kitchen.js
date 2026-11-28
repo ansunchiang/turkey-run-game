@@ -70,7 +70,7 @@ export function drawKitchenObstacles(ctx, obstacles) {
       ctx.fillRect(o.x + 18, o.y + 14, 48, o.h - 28);
       ctx.strokeRect(o.x + 18, o.y + 14, 48, o.h - 28);
 
-      // Copper pot detail
+      // Copper pot detail with simmering highlight
       ctx.fillStyle = PALETTE.burntOrange;
       ctx.beginPath();
       ctx.arc(o.x + o.w - 38, o.y + o.h * 0.5, 18, 0, Math.PI * 2);
@@ -80,6 +80,11 @@ export function drawKitchenObstacles(ctx, obstacles) {
       ctx.beginPath();
       ctx.arc(o.x + o.w - 38, o.y + o.h * 0.5, 7, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 250, 235, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(o.x + o.w - 38, o.y + o.h * 0.5, 12, -0.8, 1.1);
+      ctx.stroke();
     } else if (o.kind === 'cart') {
       // Low serving cart (can Flap-Dash over!).
       ctx.fillStyle = '#e6d6bc';

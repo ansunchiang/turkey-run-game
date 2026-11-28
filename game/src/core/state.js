@@ -233,9 +233,12 @@ export function stepGameState(state, input, dt) {
 
   collectPickups(state, emit);
 
-  // Farmer proximity danger pulse and turkey facial expression.
+  // Farmer proximity danger pulse, dash narrow-escape reward, and turkey facial expression.
   const farmerDist = distance(state.farmer.x, state.farmer.y, state.turkey.x, state.turkey.y);
   const chasing = state.farmer.state === 'chase' || state.farmer.state === 'notice';
+  if (chasing && state.turkey.dashing && farmerDist > 48 && farmerDist < 95 && state.turkey.invulnTimer <= 0) {
+    awardNarrowEscape(state, state.turkey.x, state.turkey.y - 30, 'SLIPPED AWAY!', emit);
+  }
   const rawDanger = chasing ? Math.max(0, 1 - farmerDist / 440) : Math.max(0, (1 - farmerDist / 220) * 0.5);
   state.dangerLevel += (rawDanger - state.dangerLevel) * Math.min(1, dt * 8);
 

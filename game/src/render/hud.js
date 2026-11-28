@@ -180,6 +180,16 @@ export function drawHud(ctx, state) {
     ctx.fill();
     ctx.restore();
   }
+  // Contextual status pill at bottom-center when hiding or in spawn mercy.
+  if (turkey.hidden || turkey.mercyTimer > 0) {
+    const label = turkey.hidden ? 'HIDDEN IN COVER — STAY STILL' : 'SAFE START — PLAN YOUR ESCAPE!';
+    const border = turkey.hidden ? PALETTE.tealBright : PALETTE.flameGold;
+    drawPill(ctx, 450, VIEW_HEIGHT - 54, 380, 36, 'rgba(36,20,11,0.88)', border);
+    ctx.font = '900 15px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = border;
+    ctx.fillText(label, 640, VIEW_HEIGHT - 36);
+  }
   ctx.restore();
 }
 

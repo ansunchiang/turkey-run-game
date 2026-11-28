@@ -25,6 +25,7 @@ export function createFarmer(stageDef, stageMeta) {
     lostSightTimer: 0,
     searchTimer: 0,
     searchSweepPhase: 0,
+    checkedHideSpot: false,
     lastSeenX: start.x,
     lastSeenY: start.y,
     investigateX: start.x,
@@ -223,6 +224,7 @@ export function updateFarmer(farmer, turkey, stage, lures, knives, dt, emitEvent
       farmer.investigateY = farmer.lastSeenY;
       farmer.searchTimer = FARMER_CONFIG.searchDuration;
       farmer.searchSweepPhase = 0;
+      farmer.checkedHideSpot = false;
       farmer.bubble = '?';
     }
   } else if (farmer.state === 'search') {
@@ -241,6 +243,25 @@ export function updateFarmer(farmer, turkey, stage, lures, knives, dt, emitEvent
       if (d > 26) {
         moveFarmerToward(farmer, farmer.investigateX, farmer.investigateY, FARMER_CONFIG.searchSpeed, stage, dt);
       } else {
+        // After reaching last seen spot, walk over to inspect the closest hiding spot nearby.
+        if (!farmer.checkedHideSpot) {
+          farmer.checkedHideSpot = true;
+          let nearest = null;
+          let bestDist = 190;
+          for (let h = 0; h < stage.hidingSpots.length; h++) {
+            const spot = stage.hidingSpots[h];
+            const sd = distance(farmer.x, farmer.y, spot.x, spot.y);
+            if (sd > 35 && sd < bestDist) {
+              bestDist = sd;
+              nearest = spot;
+            }
+          }
+          if (nearest) {
+            farmer.investigateX = nearest.x;
+            farmer.investigateY = nearest.y;
+            return;
+          }
+        }
         farmer.vx = 0;
         farmer.vy = 0;
         farmer.searchSweepPhase += dt * 2.8;

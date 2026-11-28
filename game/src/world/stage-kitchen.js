@@ -41,16 +41,16 @@ export function buildKitchenStage() {
     ],
     ovens: [
       {
-        x: 525, y: 126, w: 124, h: 82, dir: 'down', style: 'iron',
-        flameLength: 185, flameWidth: 78, idleTime: 1.5, warnTime: 0.75, fireTime: 1.65, initialOffset: 1.4,
+        x: 525, y: 195, w: 124, h: 82, dir: 'down', style: 'iron',
+        flameLength: 165, flameWidth: 76, idleTime: 1.5, warnTime: 0.75, fireTime: 1.65, initialOffset: 1.4,
       },
       {
-        x: 795, y: 815, w: 124, h: 82, dir: 'up', style: 'iron',
-        flameLength: 185, flameWidth: 78, idleTime: 1.5, warnTime: 0.75, fireTime: 1.65, initialOffset: 0.3,
+        x: 795, y: 785, w: 124, h: 82, dir: 'up', style: 'iron',
+        flameLength: 170, flameWidth: 76, idleTime: 1.5, warnTime: 0.75, fireTime: 1.65, initialOffset: 0.3,
       },
       {
-        x: 1135, y: 126, w: 124, h: 82, dir: 'down', style: 'iron',
-        flameLength: 190, flameWidth: 78, idleTime: 1.4, warnTime: 0.75, fireTime: 1.6, initialOffset: 2.3,
+        x: 1135, y: 195, w: 124, h: 82, dir: 'down', style: 'iron',
+        flameLength: 165, flameWidth: 76, idleTime: 1.4, warnTime: 0.75, fireTime: 1.6, initialOffset: 2.3,
       },
     ],
     sliderKnives: [

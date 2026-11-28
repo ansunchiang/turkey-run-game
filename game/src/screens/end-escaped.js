@@ -114,19 +114,20 @@ export function drawEscapedScreen(ctx, state) {
   );
   ctx.restore();
 
-  // Medal ribbon
+  // Medal ribbon with golden crest star.
   const medalColor =
     medal.tier === 'gold' ? PALETTE.flameGold : medal.tier === 'silver' ? PALETTE.steel : '#d68948';
   ctx.fillStyle = medalColor;
   ctx.strokeStyle = PALETTE.ink;
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(x + 68, y + 365, 284, 54, 14);
+  ctx.roundRect(x + 52, y + 365, 316, 54, 14);
   ctx.fill();
   ctx.stroke();
-  ctx.font = '900 20px "Trebuchet MS", sans-serif';
+  drawStar(ctx, x + 78, y + 392, 12, true);
+  ctx.font = '900 19px "Trebuchet MS", sans-serif';
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillText(`MEDAL: ${medal.name}`, x + 210, y + 393);
+  ctx.fillText(`MEDAL: ${medal.name}`, x + 224, y + 393);
 
   // Right showcase: stage stars and score breakdown.
   ctx.fillStyle = 'rgba(255, 244, 223, 0.08)';
